@@ -101,15 +101,20 @@ def draw_defect(rng: np.random.Generator, kind: str, strength: float = 1.0):
 
 
 def generate(n: int = 2000, seed: int = 0, class_probs=(0.55, 0.15, 0.15, 0.15),
-             noise: float = 0.02):
-    """Return images (n, 64, 64) float32 in [0, 1], labels, texture ids and defect masks."""
+             noise: float = 0.02, defect_strength: float = 1.4):
+    """Return images (n, 64, 64) float32 in [0, 1], labels, texture ids and defect masks.
+
+    defect_strength scales defect contrast. At 1.0 the small CNN needed about
+    30 epochs (2 minutes on CPU) to pass 0.75 macro F1; 1.4 keeps defects
+    subtle on the busier textures but trains in about a minute.
+    """
     rng = np.random.default_rng(seed)
     labels = rng.choice(len(CLASSES), size=n, p=class_probs)
     tex = rng.integers(len(TEXTURES), size=n)
     images = textures(rng, [TEXTURES[t] for t in tex])
     masks = np.zeros((n, SIZE, SIZE), dtype=bool)
     for i, lab in enumerate(labels):
-        delta, mask = draw_defect(rng, CLASSES[lab])
+        delta, mask = draw_defect(rng, CLASSES[lab], defect_strength)
         images[i] += delta
         masks[i] = mask
     images += rng.normal(0, noise, images.shape)
