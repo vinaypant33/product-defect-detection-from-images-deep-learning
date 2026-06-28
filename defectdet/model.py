@@ -48,6 +48,24 @@ class DefectNet(nn.Module):
         super().__init__()
         self.backbone = backbone or Backbone()
         self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(self.backbone.out_dim, n_classes))
+        self.frozen_blocks = 0
+
+    def freeze(self, n_blocks: int) -> list[nn.Parameter]:
+        """Fix the first n backbone blocks; return the parameters left to train."""
+        self.frozen_blocks = n_blocks
+        for block in list(self.backbone.blocks)[:n_blocks]:
+            for p in block.parameters():
+                p.requires_grad = False
+        self.train(self.training)
+        return [p for p in self.parameters() if p.requires_grad]
+
+    def train(self, mode: bool = True) -> "DefectNet":
+        # Frozen blocks stay in eval mode: otherwise their BatchNorm running
+        # statistics keep updating on the new data even though the weights don't.
+        super().train(mode)
+        for block in list(self.backbone.blocks)[:self.frozen_blocks]:
+            block.eval()
+        return self
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.head(self.backbone(x))

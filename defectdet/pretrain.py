@@ -60,11 +60,8 @@ def finetune_model(backbone: Backbone, n_classes: int = 4, freeze_blocks: int = 
     """New head on a copy of a pretrained backbone; the first `freeze_blocks` conv blocks stay fixed."""
     bb = Backbone()
     bb.load_state_dict(backbone.state_dict())
-    for block in list(bb.blocks)[:freeze_blocks]:
-        for p in block.parameters():
-            p.requires_grad = False
     net = DefectNet(n_classes=n_classes, backbone=bb)
-    return net, [p for p in net.parameters() if p.requires_grad]
+    return net, net.freeze(freeze_blocks)
 
 
 def save_backbone(backbone: Backbone, path) -> None:

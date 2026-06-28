@@ -83,3 +83,18 @@ def test_evaluate_report():
     assert rep["accuracy"] == 0.8
     assert rep["defect"]["recall"] == 1.0 and rep["defect"]["false_rejects"] == 1
     assert "PR-AUC" in format_report(rep)
+
+
+def test_frozen_blocks_keep_weights_and_batchnorm_stats():
+    from defectdet.pretrain import finetune_model
+
+    net, params = finetune_model(Backbone(), freeze_blocks=1)
+    first = net.backbone.blocks[0]
+    w, rm = first[0].weight.clone(), first[1].running_mean.clone()
+    opt = torch.optim.SGD(params, lr=0.1)
+    net.train()
+    loss = net(torch.randn(8, 1, SIZE, SIZE) * 3 + 1).sum()
+    loss.backward()
+    opt.step()
+    assert torch.equal(first[0].weight, w) and torch.equal(first[1].running_mean, rm)
+    assert not first.training and net.backbone.blocks[1].training
