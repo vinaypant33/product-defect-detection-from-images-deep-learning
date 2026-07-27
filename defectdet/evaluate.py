@@ -54,3 +54,16 @@ def format_report(rep: dict) -> str:
               f"precision {d['precision']:.3f}, recall {d['recall']:.3f} "
               f"({d['missed']} missed, {d['false_rejects']} false rejects)"]
     return "\n".join(lines)
+
+
+def threshold_for_recall(y_true: np.ndarray, proba: np.ndarray, target: float = 0.95) -> float:
+    """Highest defect-score threshold that still catches `target` of the defects.
+
+    Chosen on validation data. On a production line a missed defect usually
+    costs more than a false reject, so the operating point is set by recall.
+    """
+    scores = np.sort(defect_score(proba)[y_true != 0])
+    if len(scores) == 0:
+        return 0.5
+    k = int(np.floor((1 - target) * len(scores)))
+    return float(scores[k])

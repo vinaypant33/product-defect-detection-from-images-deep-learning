@@ -98,3 +98,15 @@ def test_frozen_blocks_keep_weights_and_batchnorm_stats():
     opt.step()
     assert torch.equal(first[0].weight, w) and torch.equal(first[1].running_mean, rm)
     assert not first.training and net.backbone.blocks[1].training
+
+
+def test_threshold_for_recall_hits_target():
+    from defectdet.evaluate import threshold_for_recall
+
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 4, 400)
+    p_ok = np.where(y == 0, rng.uniform(0.3, 1, 400), rng.uniform(0, 0.7, 400))
+    proba = np.column_stack([p_ok, (1 - p_ok)[:, None].repeat(3, 1) / 3])
+    t = threshold_for_recall(y, proba, target=0.9)
+    rep = evaluate(y, proba, threshold=t)
+    assert rep["defect"]["recall"] >= 0.9

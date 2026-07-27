@@ -40,6 +40,8 @@ def main(argv=None) -> int:
     t.add_argument("--freeze-blocks", type=int, default=1)
     t.add_argument("--per-class", type=int, default=None, help="labelled images per class to use")
     t.add_argument("--epochs", type=int, default=20)
+    t.add_argument("--target-recall", type=float, default=0.95,
+                   help="defect recall the reject threshold is set for (on validation)")
     t.add_argument("--out", default="out/model.pt")
 
     e = sub.add_parser("evaluate", help="report on the test split")
@@ -79,10 +81,17 @@ def main(argv=None) -> int:
             net, params = DefectNet(), None
         history = fit(net, x[tr], labels[tr], x[va], labels[va], epochs=args.epochs,
                       trainable=params, verbose=True)
+        from .evaluate import threshold_for_recall
+        from .train import predict_proba
+
+        threshold = threshold_for_recall(labels[va], predict_proba(net, x[va]), args.target_recall)
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         torch.save(net.state_dict(), args.out)
+        Path(args.out).with_suffix(".json").write_text(json.dumps(
+            {"threshold": threshold, "target_recall": args.target_recall, "train_images": len(tr),
+             "history": history}, indent=1), encoding="utf-8")
         print(f"trained on {len(tr)} images, best val macro F1 "
-              f"{max(h['val_macro_f1'] for h in history):.3f}; saved {args.out}")
+              f"{max(h['val_macro_f1'] for h in history):.3f}; reject threshold {threshold:.3f}; saved {args.out}")
 
     elif args.command == "evaluate":
         from .train import predict_proba
@@ -91,7 +100,9 @@ def main(argv=None) -> int:
         _, _, te = stratified_split(labels)
         net = DefectNet()
         net.load_state_dict(torch.load(args.model, weights_only=True))
-        rep = evaluate(labels[te], predict_proba(net, to_tensor(images[te])))
+        meta = Path(args.model).with_suffix(".json")
+        threshold = json.loads(meta.read_text())["threshold"] if meta.exists() else 0.5
+        rep = evaluate(labels[te], predict_proba(net, to_tensor(images[te])), threshold=threshold)
         print(json.dumps(rep, indent=2) if args.json else format_report(rep))
     return 0
 
