@@ -1,4 +1,4 @@
-"""Command line: python -m defectdet {generate,pretrain,train,evaluate} ..."""
+"""Command line: python -m defectdet {generate,pretrain,train,evaluate,inspect} ..."""
 from __future__ import annotations
 
 import argparse
@@ -48,6 +48,12 @@ def main(argv=None) -> int:
     e.add_argument("--data", default="out/images.npz")
     e.add_argument("--model", default="out/model.pt")
     e.add_argument("--json", action="store_true")
+
+    i = sub.add_parser("inspect", help="Grad-CAM heatmaps for test defects, and the pointing-game score")
+    i.add_argument("--data", default="out/images.npz")
+    i.add_argument("--model", default="out/model.pt")
+    i.add_argument("--png", default="out/gradcam.png")
+    i.add_argument("--n", type=int, default=12, help="images in the PNG grid")
 
     args = p.parse_args(argv)
 
@@ -104,6 +110,41 @@ def main(argv=None) -> int:
         threshold = json.loads(meta.read_text())["threshold"] if meta.exists() else 0.5
         rep = evaluate(labels[te], predict_proba(net, to_tensor(images[te])), threshold=threshold)
         print(json.dumps(rep, indent=2) if args.json else format_report(rep))
+
+    elif args.command == "inspect":
+        from .gradcam import gradcam, pointing_game, random_baseline
+        from .synth import CLASSES
+
+        d = np.load(args.data)
+        images, labels, masks = d["images"], d["labels"], d["masks"]
+        _, _, te = stratified_split(labels)
+        te = te[labels[te] != 0]
+        net = DefectNet()
+        net.load_state_dict(torch.load(args.model, weights_only=True))
+        cams = gradcam(net, to_tensor(images[te]), torch.as_tensor(labels[te]))
+        print(f"pointing game on {len(te)} test defects: {pointing_game(cams, masks[te]):.3f} "
+              f"(random peak: {random_baseline(masks[te]):.3f})")
+        for c in range(1, len(CLASSES)):
+            sel = labels[te] == c
+            print(f"  {CLASSES[c]:<8} {pointing_game(cams[sel], masks[te][sel]):.3f}")
+
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        n = min(args.n, len(te))
+        fig, axes = plt.subplots(2, n, figsize=(1.4 * n, 3.0))
+        for k in range(n):
+            axes[0, k].imshow(images[te[k]], cmap="gray", vmin=0, vmax=1)
+            axes[0, k].set_title(CLASSES[labels[te[k]]], fontsize=8)
+            axes[1, k].imshow(images[te[k]], cmap="gray", vmin=0, vmax=1)
+            axes[1, k].imshow(cams[k], cmap="inferno", alpha=0.5)
+            for ax in axes[:, k]:
+                ax.axis("off")
+        fig.tight_layout()
+        Path(args.png).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(args.png, dpi=110)
+        print(f"wrote {args.png}")
     return 0
 
 

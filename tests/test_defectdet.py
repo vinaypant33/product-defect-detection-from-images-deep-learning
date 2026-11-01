@@ -110,3 +110,19 @@ def test_threshold_for_recall_hits_target():
     t = threshold_for_recall(y, proba, target=0.9)
     rep = evaluate(y, proba, threshold=t)
     assert rep["defect"]["recall"] >= 0.9
+
+
+def test_gradcam_shapes_and_pointing_game():
+    from defectdet.gradcam import gradcam, pointing_game
+
+    net = DefectNet()
+    cams = gradcam(net, torch.randn(3, 1, SIZE, SIZE))
+    assert cams.shape == (3, SIZE, SIZE)
+    assert cams.min() >= 0 and cams.max() <= 1 + 1e-6
+
+    cam = np.zeros((1, SIZE, SIZE))
+    cam[0, 10, 10] = 1
+    mask = np.zeros((1, SIZE, SIZE), bool)
+    mask[0, 12, 12] = True
+    assert pointing_game(cam, mask, tolerance=3) == 1.0
+    assert pointing_game(cam, mask, tolerance=1) == 0.0
