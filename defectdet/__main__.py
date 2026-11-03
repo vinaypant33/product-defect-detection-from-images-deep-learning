@@ -1,4 +1,4 @@
-"""Command line: python -m defectdet {generate,pretrain,train,evaluate,inspect} ..."""
+"""Command line: python -m defectdet {generate,pretrain,train,evaluate,inspect,experiment} ..."""
 from __future__ import annotations
 
 import argparse
@@ -54,6 +54,9 @@ def main(argv=None) -> int:
     i.add_argument("--model", default="out/model.pt")
     i.add_argument("--png", default="out/gradcam.png")
     i.add_argument("--n", type=int, default=12, help="images in the PNG grid")
+
+    x_ = sub.add_parser("experiment", help="scratch vs pretrained over label budgets")
+    x_.add_argument("--write", action="store_true", help="write docs/results.md")
 
     args = p.parse_args(argv)
 
@@ -145,6 +148,17 @@ def main(argv=None) -> int:
         Path(args.png).parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(args.png, dpi=110)
         print(f"wrote {args.png}")
+
+    elif args.command == "experiment":
+        from .experiment import run, to_markdown
+
+        md = to_markdown(*run())
+        if args.write:
+            out = Path(__file__).resolve().parent.parent / "docs" / "results.md"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(md, encoding="utf-8")
+            print(f"wrote {out}")
+        print(md)
     return 0
 
 
